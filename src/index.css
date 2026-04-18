@@ -1,0 +1,59 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-void text-white overflow-x-hidden overflow-y-auto m-0 antialiased;
+    background-image: radial-gradient(circle at 50% 50%, rgba(143, 0, 255, 0.05) 0%, transparent 60%);
+  }
+}
+
+@layer utilities {
+  .scanlines {
+    position: fixed; inset: 0; z-index: 999; pointer-events: none;
+    background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0) 50%, rgba(0,0,0,0.1) 50%, rgba(0,0,0,0.1));
+    background-size: 100% 4px; opacity: 0.15;
+  }
+
+  .panel {
+    background: linear-gradient(135deg, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0.01) 100%);
+    backdrop-filter: blur(40px); -webkit-backdrop-filter: blur(40px);
+    border: 1px solid rgba(255,255,255,0.05);
+    border-radius: 20px;
+    box-shadow: 0 30px 60px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.1);
+  }
+  
+  .panel-glowing { position: relative; }
+  .panel-glowing::before {
+    content: ''; position: absolute; inset: -1px; border-radius: 20px; padding: 1px;
+    background: linear-gradient(45deg, transparent, rgba(0, 240, 255, 0.3), transparent);
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none;
+  }
+
+  .radar-core {
+    position: relative; width: 100%; max-width: 500px; aspect-ratio: 1/1; border-radius: 50%;
+    border: 1px solid rgba(0, 240, 255, 0.2);
+    display: flex; align-items: center; justify-content: center;
+  }
+  
+  .radar-ring {
+    position: absolute; border-radius: 50%; border: 1px dashed rgba(255, 255, 255, 0.1);
+  }
+  
+  .radar-sweep {
+    position: absolute; width: 50%; height: 50%; top: 0; left: 50%;
+    transform-origin: bottom left;
+    background: linear-gradient(to right, rgba(0, 240, 255, 0.2), transparent);
+    border-left: 2px solid rgba(0, 240, 255, 0.8); border-top-left-radius: 100%;
+  }
+
+  .cyber-bar { height: 2px; width: 100%; background: rgba(255,255,255,0.05); position: relative; overflow: hidden; }
+  .cyber-fill { position: absolute; top: 0; left: 0; height: 100%; box-shadow: 0 0 10px currentColor; transition: width 1s ease; }
+  
+  .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+  .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+  .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 4px;}
+  .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.3); }
+}

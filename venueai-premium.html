@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VenueAI | Spatial Intelligence Core</title>
+  
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@100;300;400;500;700&family=Outfit:wght@200;300;400;500;700;900&display=swap" rel="stylesheet">
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Outfit', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            void: '#000000',
+            neon: '#00F0FF',
+            plasma: '#8F00FF',
+            alert: '#FF003C',
+            safe: '#00FFA3',
+          },
+        }
+      }
+    }
+  </script>
+
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      background-color: var(--void);
+      color: #ffffff;
+      overflow: hidden;
+      margin: 0;
+      -webkit-font-smoothing: antialiased;
+      background-image: radial-gradient(circle at 50% 50%, rgba(143, 0, 255, 0.05) 0%, transparent 60%);
+    }
+
+    .scanlines {
+      position: fixed; inset: 0; z-index: 999; pointer-events: none;
+      background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0) 50%, rgba(0,0,0,0.1) 50%, rgba(0,0,0,0.1));
+      background-size: 100% 4px; opacity: 0.15;
+    }
+
+    .panel {
+      background: linear-gradient(135deg, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0.01) 100%);
+      backdrop-filter: blur(40px); -webkit-backdrop-filter: blur(40px);
+      border: 1px solid rgba(255,255,255,0.05);
+      border-radius: 20px;
+      box-shadow: 0 30px 60px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.1);
+    }
+    
+    .panel-glowing { position: relative; }
+    .panel-glowing::before {
+      content: ''; position: absolute; inset: -1px; border-radius: 20px; padding: 1px;
+      background: linear-gradient(45deg, transparent, rgba(0, 240, 255, 0.3), transparent);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none;
+    }
+
+    /* Radar Animations */
+    .radar-core {
+      position: relative; width: 400px; height: 400px; border-radius: 50%;
+      border: 1px solid rgba(0, 240, 255, 0.2);
+      display: flex; align-items: center; justify-content: center;
+      animation: pulseCore 4s infinite alternate ease-in-out;
+    }
+    .radar-ring {
+      position: absolute; border-radius: 50%; border: 1px dashed rgba(255, 255, 255, 0.1);
+      animation: rotateRing 20s linear infinite;
+    }
+    .radar-sweep {
+      position: absolute; width: 50%; height: 50%; top: 0; left: 50%;
+      transform-origin: bottom left;
+      background: linear-gradient(to right, rgba(0, 240, 255, 0.2), transparent);
+      animation: sweep 4s linear infinite;
+      border-left: 2px solid rgba(0, 240, 255, 0.8); border-top-left-radius: 100%;
+    }
+
+    @keyframes rotateRing { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    @keyframes sweep { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    @keyframes pulseCore {
+      0% { box-shadow: 0 0 50px rgba(0, 240, 255, 0.05), inset 0 0 50px rgba(0, 240, 255, 0.05); }
+      100% { box-shadow: 0 0 150px rgba(0, 240, 255, 0.15), inset 0 0 100px rgba(0, 240, 255, 0.1); }
+    }
+
+    /* Abstract Data Bar */
+    .cyber-bar { height: 2px; width: 100%; background: rgba(255,255,255,0.05); position: relative; overflow: hidden; }
+    .cyber-fill { position: absolute; top: 0; left: 0; height: 100%; background: var(--neon); box-shadow: 0 0 10px var(--neon); transition: width 1s ease; }
+    
+    .fade-enter { opacity: 0; transform: translateY(20px); animation: fadeUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    @keyframes fadeUp { to { opacity: 1; transform: translateY(0); } }
+
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 4px;}
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.3); }
+
+    /* CSS Terminal typing indicator */
+    @keyframes typingPulse {
+      0%, 100% { opacity: 0.2; }
+      50% { opacity: 1; }
+    }
+
+  </style>
+</head>
+<body>
+  <div class="scanlines"></div>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    const GEMINI_API_KEY = "YOUR_API_KEY_HERE";
+
+    const INITIAL_ZONES = [
+      { id: 'Z-01', name: "NORTH GATE A", type: "ENTRY", value: 96 },
+      { id: 'Z-02', name: "SOUTH GATE B", type: "ENTRY", value: 41 },
+      { id: 'Z-03', name: "EAST GATE C", type: "ENTRY", value: 74 },
+      { id: 'Z-04', name: "WEST GATE D", type: "ENTRY", value: 50 },
+      { id: 'Z-05', name: "FOOD COURT L1", type: "COMM", value: 82 },
+      { id: 'Z-06', name: "FOOD COURT L2", type: "COMM", value: 36 },
+      { id: 'Z-07', name: "RESTROOM BLK-A", type: "FACIL", value: 88 },
+      { id: 'Z-08', name: "RESTROOM BLK-B", type: "FACIL", value: 34 },
+    ];
+
+    const SYSTEM_PROMPT = `You are VenueAI, an advanced spatial intelligence terminal handling queries for the stadium. 
+    Tone: Cold, analytical, extremely concise, cyberpunk aesthetic.
+    Gate A: Critical. Gate B: Safe. Treat the user as a field operative. Maximum 2 sentences.`;
+
+    const getStatusColor = (val) => val > 80 ? '#FF003C' : (val > 60 ? '#f59e0b' : '#00FFA3');
+    const getPos = (index, total, radius) => {
+      const angle = (index / total) * Math.PI * 2 - Math.PI / 2;
+      return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
+    };
+
+    // ------------- COMMAND CENTER (RADAR VIEW) ------------- //
+    const CommandCenter = ({ zones }) => {
+      const avgDensity = Math.floor(zones.reduce((acc, z) => acc + z.value, 0) / zones.length);
+      const criticalCount = zones.filter(z => z.value > 80).length;
+
+      return (
+        <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-8 min-h-0 h-full w-full fade-enter">
+          <div className="lg:col-span-3 flex flex-col gap-6">
+            <div className="panel p-6">
+              <h3 className="font-mono text-[10px] text-[#666] tracking-[0.2em] mb-4 border-b border-white/5 pb-2">GLOBAL METRICS</h3>
+              <div className="space-y-6">
+                <div>
+                  <div className="font-mono text-[9px] text-[var(--neon)] mb-1">LIVE ATTENDANCE</div>
+                  <div className="font-display font-light text-4xl tracking-tighter">78,432</div>
+                </div>
+                <div>
+                  <div className="font-mono text-[9px] text-[#888] mb-1">NETWORK AVG DENSITY</div>
+                  <div className="flex items-end gap-2">
+                     <span className="font-display font-light text-3xl tracking-tighter" style={{color: getStatusColor(avgDensity)}}>{avgDensity}%</span>
+                  </div>
+                </div>
+                <div>
+                  <div className="font-mono text-[9px] text-[var(--alert)] mb-1 animate-pulse">CRITICAL NODES</div>
+                  <div className="font-display font-light text-3xl tracking-tighter text-[var(--alert)]">{criticalCount}</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="panel p-6 flex-1 overflow-hidden flex flex-col">
+               <h3 className="font-mono text-[10px] text-[#666] tracking-[0.2em] mb-4 flex justify-between">
+                 <span>AI INSIGHT STREAM</span><span className="text-[var(--plasma)]">▶ REC</span>
+               </h3>
+               <div className="flex-1 overflow-y-auto space-y-4 pr-2">
+                 <div className="border-l border-[var(--alert)] pl-3">
+                   <span className="font-mono text-[8px] text-[#666]">T-0.00:12</span>
+                   <p className="font-mono text-[10px] text-[#ddd] mt-1">ALERT: Node Z-01 overflow protocol required.</p>
+                 </div>
+                 <div className="border-l border-[var(--safe)] pl-3 opacity-50">
+                   <span className="font-mono text-[8px] text-[#666]">T-0.01:45</span>
+                   <p className="font-mono text-[10px] text-[#ddd] mt-1">EVENT: 3 staff dispatched to Node Z-05.</p>
+                 </div>
+                 <div className="border-l border-[var(--plasma)] pl-3 opacity-30">
+                   <span className="font-mono text-[8px] text-[#666]">T-0.03:22</span>
+                   <p className="font-mono text-[10px] text-[#ddd] mt-1">SYSTEM: AI resolved 42 external queries.</p>
+                 </div>
+               </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6 flex items-center justify-center relative overflow-hidden">
+            <div className="absolute inset-0 bg-radial-gradient from-[var(--plasma)]/10 to-transparent pointer-events-none"></div>
+            <div className="radar-core transform scale-[0.8] 2xl:scale-100">
+              <div className="radar-ring w-[120%] h-[120%]" style={{animationDuration: '30s'}}></div>
+              <div className="radar-ring w-[80%] h-[80%]" style={{animationDirection: 'reverse', animationDuration: '15s'}}></div>
+              <div className="radar-ring w-[40%] h-[40%] bg-[var(--plasma)]/5"></div>
+              <div className="radar-sweep"></div>
+              <div className="absolute flex flex-col items-center">
+                <div className="font-mono text-[9px] text-[var(--neon)] tracking-[0.3em]">CORE</div>
+                <div className="font-display font-light text-2xl text-white">SYNCED</div>
+              </div>
+              {zones.map((z, i) => {
+                const pos = getPos(i, zones.length, 220);
+                const color = getStatusColor(z.value);
+                const isCritical = z.value > 80;
+                return (
+                  <div key={z.id} className="absolute flex flex-col items-center group cursor-pointer" style={{ transform: `translate(${pos.x}px, ${pos.y}px)`, zIndex: isCritical ? 50 : 10 }}>
+                    <div className="relative">
+                      <div className="w-1.5 h-1.5 rounded-full" style={{backgroundColor: color, boxShadow: `0 0 10px ${color}`}}></div>
+                      {isCritical && <div className="absolute inset-0 w-1.5 h-1.5 rounded-full animate-ping" style={{backgroundColor: color}}></div>}
+                    </div>
+                    <div className="absolute mt-2 opacity-30 group-hover:opacity-100 transition-all pointer-events-none flex flex-col items-center w-32" style={{top: '100%'}}>
+                      <div className="font-mono text-[8px] tracking-widest bg-black/60 px-2 py-1 rounded border border-white/10" style={{color}}>{z.name}</div>
+                      <div className="font-display text-lg" style={{color}}>{z.value}%</div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="lg:col-span-3 panel panel-glowing p-0 flex flex-col">
+            <div className="p-6 border-b border-white/5 bg-white/[0.02]">
+              <h3 className="font-mono text-[10px] text-[#666] tracking-[0.2em]">NODE TELEMETRY</h3>
+            </div>
+            <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
+              {zones.sort((a,b) => b.value - a.value).map((z) => {
+                const color = getStatusColor(z.value);
+                return (
+                  <div key={z.id} className="group">
+                    <div className="flex justify-between items-end mb-1">
+                      <div>
+                        <div className="font-mono text-[7px] text-[#666]">{z.id}</div>
+                        <div className="font-mono text-[10px] text-[#aaa] group-hover:text-white transition-colors">{z.name}</div>
+                      </div>
+                      <div className="font-display font-light text-lg" style={{color}}>{z.value}<span className="text-[10px] opacity-50">%</span></div>
+                    </div>
+                    <div className="cyber-bar"><div className="cyber-fill" style={{width: `${z.value}%`, backgroundColor: color, boxShadow: `0 0 10px ${color}`}}></div></div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    // ------------- FAN ASSISTANT (CHATBOX) ------------- //
+    const FanAssistant = () => {
+      const [messages, setMessages] = useState([
+        { id: 1, text: "AI TERMINAL INITIALIZED.\nGATE B OPTIMAL ENTRY VECTOR.\nPROCEED WITH QUERY.", isBot: true, fail: false }
+      ]);
+      const [input, setInput] = useState("");
+      const [isTyping, setIsTyping] = useState(false);
+      const endRef = useRef(null);
+
+      useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, isTyping]);
+
+      const handleSend = async () => {
+        if(!input.trim()) return;
+        setMessages(prev => [...prev, {id: Date.now(), text: input, isBot: false}]);
+        setInput("");
+        setIsTyping(true);
+
+        try {
+          if (GEMINI_API_KEY === "YOUR_API_KEY_HERE") {
+             setTimeout(() => {
+                setMessages(prev => [...prev, { id: Date.now()+1, text: "API KEY MISSING. CANNOT CONNECT TO QUANTUM LAYER. DEFAULT ROUTING DIRECTS YOU TO GATE B.", isBot: true, fail: true }]);
+                setIsTyping(false);
+             }, 800);
+             return;
+          }
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=${GEMINI_API_KEY}`, {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({ contents: [{parts: [{text: SYSTEM_PROMPT + "\n\nUser: " + input}]}], generationConfig: {temperature: 0.7} })
+          });
+          const reply = (await res.json()).candidates[0].content.parts[0].text;
+          setMessages(prev => [...prev, { id: Date.now()+1, text: reply, isBot: true }]);
+        } catch(e) {
+           setMessages(prev => [...prev, { id: Date.now()+1, text: "REQUEST FAILED. CONNECTION SEVERED.", isBot: true, fail: true }]);
+        } finally {
+          setIsTyping(false);
+        }
+      };
+
+      return (
+        <div className="w-full h-full max-w-4xl mx-auto panel flex flex-col overflow-hidden fade-enter relative">
+          <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAiIGhlaWdodD0iMjAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGNpcmNsZSBjeD0iMSIgY3k9IjEiIHI9IjEiIGZpbGw9InJnYmEoMjU1LDI1NSwyNTUsMC4wNSkiLz48L3N2Zz4=')] opacity-30"></div>
+          
+          <div className="p-6 border-b border-white/5 bg-black/40 flex items-center justify-between z-10">
+            <div className="flex items-center gap-4">
+              <div className="w-10 h-10 border border-[var(--neon)] rounded flex items-center justify-center text-[var(--neon)] shadow-[0_0_15px_rgba(0,240,255,0.2)]">
+                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M8 9l3 3-3 3m5 0h3M4 6h16a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V8a2 2 0 012-2z"></path></svg>
+              </div>
+              <div>
+                 <div className="font-mono text-sm tracking-widest text-white">EXTERNAL COMMS LINK</div>
+                 <div className="font-mono text-[9px] text-[var(--safe)]">SECURE // ENCRYPTED</div>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <div className="w-2 h-2 bg-[var(--alert)] border border-[var(--alert)] float-right opacity-80"></div>
+              <div className="w-2 h-2 bg-[var(--neon)] border border-[var(--neon)] float-right opacity-80"></div>
+              <div className="w-2 h-2 bg-transparent border border-white/20 float-right"></div>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-8 space-y-6 z-10 custom-scrollbar font-mono text-sm">
+            {messages.map(m => (
+              m.isBot ? (
+                 <div key={m.id} className={`flex flex-col items-start max-w-[80%] ${m.fail ? 'text-[var(--alert)]' : 'text-[var(--neon)]'} drop-shadow-[0_0_8px_currentColor]`}>
+                   <div className="text-[10px] opacity-70 mb-1">&gt; SYSTEM MSG</div>
+                   {m.fail && <span className="bg-[var(--alert)]/20 px-2 border border-[var(--alert)]/50 mb-1 text-[10px]">ERR_API_MISSING</span>}
+                   <p className="whitespace-pre-wrap leading-relaxed tracking-wide bg-transparent border-l border-currentColor pl-3 py-1">{m.text}</p>
+                 </div>
+              ) : (
+                 <div key={m.id} className="flex flex-col items-end w-full">
+                    <div className="text-[10px] text-[#666] mb-1">FIELD OPERATIVE &lt;</div>
+                    <div className="max-w-[70%] bg-white/5 border border-white/10 text-white rounded p-3 leading-relaxed">
+                      {m.text}
+                    </div>
+                 </div>
+              )
+            ))}
+            {isTyping && (
+              <div className="text-[var(--neon)] flex gap-2 items-center pl-3">
+                 &gt; GENERATING RESPONSE
+                 <span className="w-2 h-4 bg-[var(--neon)] inline-block" style={{animation: 'typingPulse 1s infinite'}}></span>
+              </div>
+            )}
+            <div ref={endRef}></div>
+          </div>
+
+          <div className="p-6 border-t border-white/5 bg-black/40 z-10 flex">
+             <div className="bg-transparent text-[var(--neon)] font-mono flex items-center pr-3 font-bold">&gt;</div>
+             <input 
+               type="text" 
+               className="flex-1 bg-transparent border-none text-white font-mono placeholder-white/20 focus:outline-none" 
+               placeholder="Enter commands or queries here..."
+               value={input}
+               onChange={e => setInput(e.target.value)}
+               onKeyDown={e => e.key === 'Enter' && handleSend()}
+             />
+             <button onClick={handleSend} className="px-4 py-2 bg-[var(--neon)]/10 text-[var(--neon)] border border-[var(--neon)]/30 font-mono text-xs hover:bg-[var(--neon)] hover:text-black transition-colors rounded">
+               EXECUTE
+             </button>
+          </div>
+        </div>
+      );
+    }
+
+    // ------------- ANALYTICS (TELEMETRY) ------------- //
+    const Analytics = () => {
+      const bars = [40, 55, 65, 80, 95, 90, 85, 70, 75, 60, 50, 45];
+      return (
+         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 h-full fade-enter w-full">
+            <div className="panel p-8 flex flex-col h-full">
+               <h3 className="font-mono text-xs text-[#666] tracking-[0.2em] mb-8">CROWD INGRESS VELOCITY</h3>
+               <div className="flex-1 border-b border-l border-white/10 pb-4 pl-4 flex items-end gap-3 justify-between">
+                 {bars.map((val, i) => (
+                   <div key={i} className="relative flex-1 group" style={{height: `${val}%`}}>
+                     <div className="absolute bottom-0 w-full h-full bg-gradient-to-t from-[var(--plasma)]/20 to-[var(--plasma)] transition-all group-hover:shadow-[0_0_15px_var(--plasma)]"></div>
+                     <span className="absolute -top-6 left-1/2 -translate-x-1/2 font-mono text-[9px] opacity-0 group-hover:opacity-100 transition-opacity">{val}%</span>
+                   </div>
+                 ))}
+               </div>
+               <div className="flex justify-between mt-4 text-[10px] font-mono text-[#666]">
+                  <span>10:00</span><span>15:00</span><span>20:00</span>
+               </div>
+            </div>
+
+            <div className="flex flex-col gap-8 h-full">
+               <div className="panel p-8 flex-1 flex flex-col justify-center relative overflow-hidden">
+                 <div className="absolute inset-0 bg-gradient-to-br from-[var(--neon)]/5 to-transparent"></div>
+                 <h3 className="font-mono text-xs text-[#666] tracking-[0.2em] mb-8">AI RESOLUTION EFFICIENCY</h3>
+                 <div className="flex items-center gap-8 relative z-10">
+                   <div className="relative w-24 h-24">
+                     <svg viewBox="0 0 36 36" className="w-full h-full transform -rotate-90">
+                       <path stroke="rgba(255,255,255,0.05)" strokeWidth="3" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+                       <path stroke="var(--neon)" strokeDasharray="87, 100" strokeWidth="3" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" style={{filter: 'drop-shadow(0 0 5px var(--neon))'}}/>
+                     </svg>
+                     <div className="absolute inset-0 flex items-center justify-center font-display font-light text-2xl text-white">87%</div>
+                   </div>
+                   <div>
+                     <div className="text-sm font-mono text-[#aaa] mb-2 leading-relaxed">87% of all 3,241 fan interactions were successfully resolved without manual staff intervention today.</div>
+                     <div className="inline-block px-2 py-1 bg-[var(--neon)]/10 text-[var(--neon)] border border-[var(--neon)]/30 text-[9px] font-mono tracking-widest">+12% VS YESTERDAY</div>
+                   </div>
+                 </div>
+               </div>
+
+               <div className="panel p-8 flex-1">
+                 <h3 className="font-mono text-xs text-[#666] tracking-[0.2em] mb-6">QUERY DISTRIBUTION</h3>
+                 <div className="space-y-6">
+                   {[
+                     { l: "NAVIGATION", p: 45, c: 'bg-[var(--plasma)]' },
+                     { l: "LOGISTICS", p: 32, c: 'bg-[var(--neon)]' },
+                     { l: "EMERGENCY", p: 15, c: 'bg-[var(--alert)]' }
+                   ].map((item, i) => (
+                     <div key={i}>
+                       <div className="flex justify-between font-mono text-[9px] text-[#aaa] mb-2 tracking-widest">
+                         <span>{item.l}</span><span>{item.p}%</span>
+                       </div>
+                       <div className="w-full h-1 bg-white/5 overflow-hidden">
+                         <div className={`h-full ${item.c} shadow-[0_0_10px_currentColor]`} style={{width: `${item.p}%`}}></div>
+                       </div>
+                     </div>
+                   ))}
+                 </div>
+               </div>
+            </div>
+         </div>
+      )
+    }
+
+    const App = () => {
+      const [zones, setZones] = useState(INITIAL_ZONES);
+      const [activeTab, setActiveTab] = useState('staff');
+
+      useEffect(() => {
+        const sim = setInterval(() => {
+          setZones(prev => prev.map(z => ({
+            ...z, value: Math.min(99, Math.max(10, z.value + (Math.floor(Math.random() * 7) - 3)))
+          })));
+        }, 5000);
+        return () => clearInterval(sim);
+      }, []);
+
+      const tabs = [
+        { id: 'staff', label: 'COMMAND CORE' },
+        { id: 'fan', label: 'COMMS LINK' },
+        { id: 'analytics', label: 'TELEMETRY' }
+      ];
+
+      return (
+        <div className="h-screen w-screen p-4 md:p-6 lg:p-8 flex flex-col font-sans">
+          <header className="flex justify-between items-center mb-8 fade-enter" style={{animationDelay: '0.1s'}}>
+            <div className="flex items-center gap-4 group">
+              <div className="w-10 h-10 rounded border border-white/20 flex items-center justify-center relative overflow-hidden group-hover:border-[var(--neon)] transition-colors">
+                <div className="absolute inset-0 bg-[var(--neon)] opacity-10"></div>
+                <svg className="w-4 h-4 text-[var(--neon)]" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5"></path></svg>
+              </div>
+              <div>
+                <h1 className="font-display font-bold text-xl tracking-[0.2em] text-white uppercase m-0 leading-none">Venue<span className="text-[var(--neon)]">AI</span></h1>
+                <p className="font-mono text-[8px] text-[#666] tracking-[0.3em] uppercase mt-1">NODE 001</p>
+              </div>
+            </div>
+
+            {/* TAB NAVIGATION */}
+            <div className="flex bg-black/40 p-1 border border-white/10 rounded">
+              {tabs.map(t => (
+                <button
+                  key={t.id}
+                  onClick={() => setActiveTab(t.id)}
+                  className={`px-6 py-2 text-[10px] font-mono tracking-widest transition-all ${
+                    activeTab === t.id ? 'bg-[var(--neon)]/10 text-[var(--neon)] border border-[var(--neon)]/20' : 'text-[#666] hover:text-[#aaa] border border-transparent'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="text-right">
+              <div className="font-mono text-[8px] text-[#666] tracking-widest mb-1">LOCAL TIME</div>
+              <div className="font-mono text-sm text-white tracking-widest">{new Date().toLocaleTimeString('en-US', {hour12:false})}</div>
+            </div>
+          </header>
+
+          <main className="flex-1 min-h-0 w-full relative">
+             <div className={`absolute inset-0 transition-opacity duration-300 ${activeTab === 'staff' ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none'}`}>
+               <CommandCenter zones={zones} />
+             </div>
+             <div className={`absolute inset-0 transition-opacity duration-300 ${activeTab === 'fan' ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none'}`}>
+               <FanAssistant />
+             </div>
+             <div className={`absolute inset-0 transition-opacity duration-300 ${activeTab === 'analytics' ? 'opacity-100 z-10' : 'opacity-0 pointer-events-none'}`}>
+               <Analytics />
+             </div>
+          </main>
+        </div>
+      );
+    };
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
